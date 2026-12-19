@@ -72,6 +72,11 @@ describe('publish and rollback CLI', () => {
 
     await runCli('publish.ts', ['--version', 'v0.3.2', '--linux-file', artifact(directory, 'v0.3.2', 'linux'),
       '--windows-file', artifact(directory, 'v0.3.2', 'windows'), '--notes', 'Second OTA release', '--mandatory'], env);
+    createArtifacts(directory, 'v0.4.0');
+    await expect(runCli('publish.ts', ['--version', 'v0.4.0', '--linux-file', artifact(directory, 'v0.4.0', 'linux'),
+      '--windows-file', artifact(directory, 'v0.4.0', 'windows'), '--notes', 'Unsigned'], env))
+      .rejects.toThrow('missing signed desktop image');
+    expect([...objects.keys()].some(key => key.includes('v0.4.0'))).toBe(false);
     const second = await fetchManifest(baseURL, publicKey);
     expect(second.version).toBe('v0.3.2');
     expect(second.mandatory).toBe(true);

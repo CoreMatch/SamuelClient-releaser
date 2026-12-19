@@ -1,3 +1,4 @@
+import { checkRollbackImages } from '../src/desktop';
 import { loadSigningKeys } from '../src/keys';
 import {
   compareVersions,
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
   }
 
   const release = await readRelease(storage, version);
+  await checkRollbackImages(storage, current.version, release);
   const payload: ManifestPayload = {
     schemaVersion: 1,
     channel: 'stable',

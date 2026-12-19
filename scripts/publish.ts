@@ -1,3 +1,4 @@
+import { verifyDesktopImage } from '../src/desktop';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -69,8 +70,8 @@ async function main(): Promise<void> {
   }
 
   await Promise.all([
-    uploadAsset(storage, linux.asset, linux.file),
-    uploadAsset(storage, windows.asset, windows.file),
+    uploadAsset(storage, linux.asset, linux.data),
+    uploadAsset(storage, windows.asset, windows.data),
   ]);
   await storage.putObject(
     releaseObjectKey(version),
@@ -105,13 +106,14 @@ async function inspectFile(
   version: string,
   os: 'linux' | 'windows',
   arch: 'amd64',
-): Promise<{ asset: ReleaseAsset; file: string }> {
+): Promise<{ asset: ReleaseAsset; data: Buffer }> {
   const stat = statSync(file);
   if (!stat.isFile() || stat.size <= 0) throw new Error(`${file} is not a non-empty file`);
   if (stat.size > MAX_ASSET_SIZE) throw new Error(`${file} exceeds the 500 MiB update limit`);
   const data = readFileSync(file);
+  if (compareVersions(version, 'v0.4.0') >= 0) verifyDesktopImage(data, version, os + '-' + arch);
   return {
-    file,
+    data,
     asset: {
       os,
       arch,
@@ -133,20 +135,19 @@ function fileBaseName(file: string, version: string, os: 'linux' | 'windows', ar
 async function uploadAsset(
   storage: StorageClient,
   asset: ReleaseAsset,
-  file: string,
+  data: Buffer,
 ): Promise<void> {
   const version = asset.url.split('/')[3];
   const key = assetObjectKey(version, asset.os, asset.arch);
   const existing = await storage.headObject(key);
   if (existing) {
-    if (existing.metadata?.sha256 === asset.sha256) return;
     const remote = await storage.getObject(key);
     if (remote && createHash('sha256').update(remote).digest('hex') === asset.sha256) return;
     throw new Error(`refusing to overwrite immutable asset ${key}`);
   }
   await storage.putObject(
     key,
-    readFileSync(file),
+    data,
     'application/octet-stream',
     immutableCacheControl,
     { sha256: asset.sha256 },
